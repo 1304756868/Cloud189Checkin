@@ -1,88 +1,72 @@
 name: Cloud check in action
+
 on:
-  push:
-    branches:
-      - main
-  watch:
-    types: started
   workflow_dispatch:
   schedule:
-    - cron: 35 2 * * *
+    # 02:35 UTC = 10:35 Asia/Shanghai
+    - cron: "35 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud189-checkin
+  cancel-in-progress: false
+
 jobs:
-  build-and-deploy:
+  checkin:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: user
+    env:
+      TY_USERNAME_1: ${{ secrets.TY_USERNAME_1 }}
+      TY_PASSWORD_1: ${{ secrets.TY_PASSWORD_1 }}
+      TY_USERNAME_2: ${{ secrets.TY_USERNAME_2 }}
+      TY_PASSWORD_2: ${{ secrets.TY_PASSWORD_2 }}
+      SENDKEY: ${{ secrets.SENDKEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      WX_PUSHER_APP_TOKEN: ${{ secrets.WX_PUSHER_APP_TOKEN }}
+      WX_PUSHER_UID: ${{ secrets.WX_PUSHER_UID }}
+      PUSH_PLUS_TOKEN: ${{ secrets.PUSH_PLUS_TOKEN }}
+      BARK_KEY: ${{ secrets.BARK_KEY }}
     steps:
-      - name: 🔀 random delay 0-300 seconds
+      - name: Random delay 0-300 seconds
+        if: github.event_name == 'schedule'
         run: sleep $((RANDOM % 301))
 
-      - name: 🔌 Check out code
-        uses: actions/checkout@main
-
-      - name: 🔨 Setup Node.js environment
-        uses: actions/setup-node@main
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 18
-          cache: npm
+          persist-credentials: false
 
-      - name: 👾 Check if Debug is true
-        if: vars.debug == '1'
-        run: |
-          echo "CLOUD189_VERBOSE=1" >> $GITHUB_ENV
-      
-      - name: 📹 Restore cached Cookie
-        id: cache-cookie-restore
-        uses: actions/cache/restore@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 20
+          cache: yarn
+
+      - name: Restore cached token
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .token
-          key: cloud189-token-${{ hashFiles('.token/*.json') }}
+          key: cloud189-token-${{ github.run_id }}
           restore-keys: cloud189-token-
 
-      - name: 🔧 Init secrets
-        uses: shine1594/secrets-to-env-action@master
-        with:
-          secrets: ${{ toJSON(secrets) }}
-          secrets_env: production
-          prefix_prod: ""
-          file_name_prod: .env
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --ignore-scripts
 
-      - name: 📡 Init dependencies
-        run: npm install
-
-      - name: 🚀 Run
-        uses: nick-fields/retry@master
-        with:
-          timeout_minutes: 30
-          max_attempts: 3
-          command: npm start
-
-      - name: 🔑 Compute token hash
-        if: always()
+      - name: Check in
         run: |
-          NEW_HASH=$(find .token -name '*.json' -exec sha256sum {} \; 2>/dev/null | sha256sum | cut -d' ' -f1)
-          echo "TOKEN_HASH=${NEW_HASH}" >> $GITHUB_ENV
+          if [ -z "$TY_USERNAME_1" ] || [ -z "$TY_PASSWORD_1" ]; then
+            echo "::error::Missing TY_USERNAME_1 / TY_PASSWORD_1 environment secrets"
+            exit 1
+          fi
+          npm start
 
-      - name: 📹 Save cached Cookie
-        if: always() && env.TOKEN_HASH != ''
-        uses: actions/cache/save@v4
+      - name: Save cached token
+        if: always() && hashFiles('.token/*.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .token
-          key: cloud189-token-${{ env.TOKEN_HASH }}
-
-      - name: 🚗 Keep Running
-        if: github.event_name == 'schedule'
-        run: |
-          git config --local user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
-          git config --local user.name "${{ github.actor }}"
-          git remote set-url origin https://${{ github.actor }}:${{ github.token }}@github.com/${{ github.repository }}
-          git pull --rebase --autostash
-          git commit --allow-empty -m "Keep Running..."
-          git push
-
-      - name: 🎉 Delete old workflow run
-        uses: Mattraks/delete-workflow-runs@main
-        with:
-          token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          retain_days: 0
-          keep_minimum_runs: 50
+          key: cloud189-token-${{ github.run_id }}
