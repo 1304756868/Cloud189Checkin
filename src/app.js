@@ -45,7 +45,9 @@ const run = async (userName, password, userSizeInfoMap, logger) => {
       } else {
         logger.error(e);
       }
-      if (e.code === "ECONNRESET" || e.code === "ETIMEDOUT") {
+      process.exitCode = 1;
+      const errText = `${e.code || ""} ${e.message || ""}`;
+      if (/ECONNRESET|ETIMEDOUT|Can not get session/.test(errText)) {
         logger.error("请求超时");
         throw e;
       }

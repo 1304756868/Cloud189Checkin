@@ -62,7 +62,17 @@ jobs:
             echo "::error::Missing TY_USERNAME_1 / TY_PASSWORD_1 environment secrets"
             exit 1
           fi
-          npm start
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt/3"
+            if npm start; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep 20
+            fi
+          done
+          echo "::error::Check-in failed after 3 attempts"
+          exit 1
 
       - name: Save cached token
         if: always() && hashFiles('.token/*.json') != ''
