@@ -3,8 +3,8 @@ name: Cloud check in action
 on:
   workflow_dispatch:
   schedule:
-    # 23:00 UTC = 07:00 Asia/Shanghai (next day)
-    - cron: "0 23 * * *"
+    # 02:40 UTC = 10:40 Asia/Shanghai
+    - cron: "40 2 * * *"
 
 permissions:
   contents: read
